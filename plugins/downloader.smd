@@ -1396,10 +1396,81 @@ const ytdlpAudio = async (video, hint = {}) => {
   return finish(filePath);
 };
 
+// Direct Innertube player API with the public WEB client key (retrieved
+// from youtube.com's page config). Pure HTTPS — works on npm-only hosts.
+// Fresh visitorData/clientVersion are scraped from the homepage at runtime
+// (they are bound to the requesting IP/session). When YouTube answers
+// UNPLAYABLE (PO-token enforced) or returns only ciphered URLs this throws
+// and the chain falls through to yt-dlp-exec / system yt-dlp.
+let _ytContextCache = null;
+const fetchYtContext = async () => {
+  if (_ytContextCache && Date.now() - _ytContextCache.at < 30 * 60 * 1000) return _ytContextCache;
+  const res = await axios.get("https://www.youtube.com/", {
+    headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" },
+    timeout: 30000
+  });
+  const html = String(res.data || "");
+  const vd = /"visitorData":"([^"]+)"/.exec(html);
+  const cv = /"clientVersion":"([^"]+)"/.exec(html);
+  _ytContextCache = {
+    at: Date.now(),
+    visitorData: vd ? vd[1] : "",
+    clientVersion: cv ? cv[1] : "2.20240111.09.00"
+  };
+  return _ytContextCache;
+};
+const innertubeApiAudio = async (video, hint = {}) => {
+  const id = video.videoId || (ytIdRegex.exec(video.url || "") || [])[1];
+  if (!id) throw new Error("no youtube id for innertube api");
+  const apiKey = process.env.YOUTUBE_API_KEY || global.youtubeApiKey || "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
+  const ytCtx = await fetchYtContext().catch(() => ({ visitorData: "", clientVersion: "2.20240111.09.00" }));
+  const body = {
+    context: { client: { clientName: "WEB", clientVersion: ytCtx.clientVersion, hl: "en", gl: "US", visitorData: ytCtx.visitorData, platform: "DESKTOP" } },
+    videoId: id,
+    playbackContext: { contentPlaybackContext: { vis: 0, splay: false } },
+    racyCheckOk: true,
+    contentCheckOk: true
+  };
+  const { data } = await axios.post("https://www.youtube.com/youtubei/v1/player?key=" + apiKey + "&prettyPrint=false", body, {
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
+      "X-Youtube-Client-Name": "1",
+      "X-Youtube-Client-Version": ytCtx.clientVersion,
+      "X-Goog-Api-Key": apiKey
+    },
+    timeout: 30000
+  });
+  const status = data && data.playabilityStatus && data.playabilityStatus.status;
+  const formats = (data && data.streamingData && data.streamingData.adaptiveFormats) || [];
+  const audios = formats
+    .filter(f => String(f.mimeType || "").startsWith("audio/") && f.url)
+    .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  if (!audios.length) {
+    throw new Error("innertube api: no direct audio url (playability=" + (status || "unknown") + ")");
+  }
+  const best = audios[0];
+  const isWebm = String(best.mimeType).includes("webm");
+  return {
+    ...video, ...hint,
+    url: best.url, sourceUrl: video.url,
+    format: isWebm ? "webm" : "m4a",
+    _audioExt: isWebm ? ".webm" : ".m4a",
+    mimetype: String(best.mimeType).split(";")[0] || "audio/mp4",
+    quality: best.bitrate ? Math.round(best.bitrate / 1000) + " kbps" : (hint.quality || "")
+  };
+};
+
 const acquireAudio = async (video, hint = {}) => {
   const problems = [];
   const sources = [];
-  // 1) system yt-dlp when installed: fast and reliable, so it goes first.
+  // 0) Innertube player API with the public WEB key: pure HTTPS, no binary
+  //    or system package needed. Succeeds when YouTube returns direct URLs;
+  //    otherwise falls through (PO-token-enforced videos).
+  sources.push(["innertube-api", () => innertubeApiAudio(video, hint)]);
+  // 1) yt-dlp (npm yt-dlp-exec, system binary, or lazy-downloaded binary):
+  //    fast and reliable, so it goes next. With ffmpeg it converts to MP3;
+  //    without, it downloads native m4a.
   //    (Needs ffmpeg for the mp3 post-processor; both are listed in the README.)
   if (ytdlpAvailable()) {
     sources.push(["yt-dlp", () => ytdlpAudio(video, hint)]);
@@ -1432,7 +1503,7 @@ const prepareMusic = async media => {
     const raw = audioResult.value;
     media.size = media.size || raw.length;
     // only ID3-tag real MP3 input; m4a/webm (innertube/yt-dlp passthrough) stays raw
-    const isMp3 = (media.format === "mp3" || !media._audioBuffer);
+    const isMp3 = media.format === "mp3" || media._audioExt === ".mp3" || media.mimetype === "audio/mpeg" || (!media._audioBuffer && !media._audioExt && !media.mimetype);
     if (!isMp3) return { payload: raw, cover: cover };
     try {
       // never let tagging kill the song; fall back to untagged audio

@@ -92,6 +92,10 @@ global.save_status_from =  process.env.SAVE_STATUS_FROM  || "null,923xxxxxxxx";
 global.read_status_from =  process.env.READ_STATUS_FROM  ||  "null";
 
 global.api_smd = "https://api.qasimdev.dpdns.org" //  || "https://api-smd-1.vercel.app" // expires
+// Public WEB Innertube API key (embedded in every youtube.com page load; used
+// by .play/.song's innertube-api source in plugins/downloader.smd). Override
+// with YOUTUBE_API_KEY if YouTube ever rotates it.
+global.youtubeApiKey = process.env.YOUTUBE_API_KEY || "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
 global.scan = process.env.SCAN_URL || "";
 
 global.SESSION_ID = process.env.SESSION_ID  || ""  // PUT your SESSION_ID 
