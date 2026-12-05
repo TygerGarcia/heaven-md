@@ -122,12 +122,40 @@ smd({
       const tmpDir = path.join(root, "temp", "update-" + Date.now());
       await fs.ensureDir(tmpDir);
       const zipPath = path.join(tmpDir, "update.zip");
-      const resp = await axios.get(zipUrl, {
-        responseType: "arraybuffer",
-        timeout: 180000,
-        maxContentLength: 100 * 1024 * 1024
-      });
-      await fs.writeFile(zipPath, Buffer.from(resp.data));
+      // GitHub /archive/ URLs 302 to codeload; some hosts/proxies serve an
+      // HTML page instead of following it, which then fails as BadZipFile.
+      // Download from codeload directly when the URL is a GitHub archive,
+      // stream straight to disk, and verify the PK zip header before
+      // extracting so failures say what actually arrived.
+      const ghMatch = /^https?:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?\/(?:archive\/refs\/heads\/([^/]+)\.zip|archive\/([^/]+)\.zip)?\/?$/.exec(zipUrl.trim());
+      const dlUrl = ghMatch ? "https://codeload.github.com/" + ghMatch[1] + "/" + ghMatch[2] + "/zip/refs/heads/" + (ghMatch[3] || ghMatch[4] || process.env.BRANCH || Config.BRANCH || "main") : zipUrl;
+      const downloadZip = async url => {
+        const writer = fs.createWriteStream(zipPath);
+        const resp = await axios.get(url, {
+          responseType: "stream",
+          timeout: 180000,
+          maxRedirects: 5,
+          headers: {
+            "User-Agent": "curl/8.0 Heaven-Md-Updater"
+          }
+        });
+        await new Promise((resolve, reject) => {
+          resp.data.on("error", reject);
+          writer.on("error", reject);
+          writer.on("finish", resolve);
+          resp.data.pipe(writer);
+        });
+      };
+      await downloadZip(dlUrl);
+      const headBuf = Buffer.alloc(4);
+      const fd = await fs.promises.open(zipPath, "r");
+      await fd.read(headBuf, 0, 4, 0);
+      await fd.close();
+      if (headBuf[0] !== 0x50 || headBuf[1] !== 0x4b) {
+        const arrived = (await fs.readFile(zipPath, "utf8").catch(() => "")).slice(0, 300).replace(/\s+/g, " ");
+        await fs.remove(tmpDir);
+        return ctx.reply("*_Downloaded file is not a zip (GitHub may have served an error page)._\nURL used: " + dlUrl + "\nArrived as: ```\n" + arrived + "\n```");
+      }
       const extractDir = path.join(tmpDir, "extracted");
       await fs.ensureDir(extractDir);
       let extracted = await run("unzip", ["-o", "-q", zipPath, "-d", extractDir]);
