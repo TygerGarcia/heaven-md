@@ -1333,6 +1333,16 @@ const ytdlpAudio = async (video, hint = {}) => {
   // containers): download YouTube's native m4a audio as-is — no
   // post-processing needed and WhatsApp plays m4a fine.
   const useMp3 = ffmpegAvailable();
+  // Datacenter IPs get YouTube's "Sign in to confirm you're not a bot"
+  // challenge on the web client. Forcing android/ios/tv clients often
+  // bypasses it; if data/yt-cookies.txt exists (exported from a signed-in
+  // browser and uploaded to the server's data/ folder) it is passed with
+  // --cookies, which is the reliable fix for flagged IPs. data/ is never
+  // overwritten by .update, so the file survives updates.
+  const cookiesPath = (() => {
+    const candidate = process.env.YT_COOKIES_FILE || path.join(__dirname, "../data/yt-cookies.txt");
+    try { return fs.existsSync(candidate) && fs.statSync(candidate).size > 0 ? candidate : null; } catch (err) { return null; }
+  })();
   const finish = filePath => {
     const buf = fs.readFileSync(filePath);
     if (!buf.length) throw new Error("yt-dlp produced an empty file");
@@ -1357,9 +1367,15 @@ const ytdlpAudio = async (video, hint = {}) => {
   const npmBin = npmYtDlp();
   if (npmBin && typeof npmBin.exec === "function") {
     try {
-      const flags = useMp3
-        ? { extractAudio: true, audioFormat: "mp3", noPlaylist: true, jsRuntimes: "node", output: outTemplate, print: "after_move:filepath" }
-        : { format: "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best", noPlaylist: true, jsRuntimes: "node", output: outTemplate, print: "after_move:filepath" };
+      const flags = {
+        ...(useMp3 ? { extractAudio: true, audioFormat: "mp3" } : { format: "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best" }),
+        noPlaylist: true,
+        jsRuntimes: "node",
+        extractorArgs: "youtube:client=android,ios,tv_embedded,web",
+        ...(cookiesPath ? { cookies: cookiesPath } : {}),
+        output: outTemplate,
+        print: "after_move:filepath"
+      };
       const result = await npmBin.exec(video.url, flags, { timeout: 180000 });
       const filePath = printedPath(result && result.stdout);
       if (!filePath) throw new Error("yt-dlp-exec produced no file");
@@ -1378,9 +1394,13 @@ const ytdlpAudio = async (video, hint = {}) => {
     throw new Error("yt-dlp not installed/downloadable" + (problems.length ? " [" + problems.join(" | ") + "]" : ""));
   }
   const { execFile } = require("child_process");
-  const args = useMp3
-    ? ["-x", "--audio-format", "mp3", "--no-playlist", "--js-runtimes", "node", "-o", outTemplate, "--print", "after_move:filepath", video.url]
-    : ["-f", "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best", "--no-playlist", "--js-runtimes", "node", "-o", outTemplate, "--print", "after_move:filepath", video.url];
+  const args = [
+    ...(useMp3 ? ["-x", "--audio-format", "mp3"] : ["-f", "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best"]),
+    "--no-playlist", "--js-runtimes", "node",
+    "--extractor-args", "youtube:client=android,ios,tv_embedded,web",
+    ...(cookiesPath ? ["--cookies", cookiesPath] : []),
+    "-o", outTemplate, "--print", "after_move:filepath", video.url
+  ];
   // --print after_move:filepath tells us the real output path once any
   // post-processor renames the download; --js-runtimes node lets current
   // yt-dlp versions solve YouTube's JS challenges using the system Node.
