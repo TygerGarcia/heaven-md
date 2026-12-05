@@ -1,0 +1,266 @@
+/**
+ * Heaven-Md Level & Streak System
+ *
+ * Earn XP every time you use a command, level up through titles, claim a
+ * daily streak reward, and climb the leaderboard.
+ *
+ * Storage is a single JSON file (data/json/levelsys.json) so it works in the
+ * default no-database mode and does not depend on MongoDB/PostgreSQL.
+ */
+
+const fs = require("fs-extra");
+const path = require("path");
+const moment = require("moment-timezone");
+const {
+  smd,
+  prefix
+} = require("../lib");
+
+const STORE_DIR = path.join(__dirname, "../data/json");
+const STORE_FILE = path.join(STORE_DIR, "levelsys.json");
+
+const TITLES = [
+  "🌱 Newbie",
+  "🔥 Active",
+  "⚡ Regular",
+  "💎 Pro",
+  "🏆 Expert",
+  "👑 Master",
+  "🐉 Legend",
+  "✨ Mythic"
+];
+
+const XP_PER_COMMAND_MIN = 8;
+const XP_PER_COMMAND_MAX = 15;
+const XP_COOLDOWN_MS = 20000; // min gap between XP grants for the same user
+const DAILY_BASE = 100;
+const DAILY_STREAK_BONUS = 25;
+const DAILY_MAX = 500;
+const DAILY_XP_BONUS = 25;
+
+function loadStore() {
+  try {
+    const raw = fs.readJsonSync(STORE_FILE);
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStore(store) {
+  try {
+    fs.ensureDirSync(STORE_DIR);
+    fs.writeJsonSync(STORE_FILE, store);
+  } catch (err) {
+    console.log("[levelsys] could not save store:", err && err.message);
+  }
+}
+
+function getRecord(store, jid, name = "") {
+  if (!store[jid]) {
+    store[jid] = { xp: 0, coins: 0, streak: 0, lastDay: "", lastGain: 0, name: "" };
+  }
+  if (name) store[jid].name = name;
+  return store[jid];
+}
+
+// XP curve: level 1 at 0 XP, each level needs 100*(level^2) cumulative XP.
+function levelForXp(xp) {
+  return Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1;
+}
+function xpAtLevel(level) {
+  const l = Math.max(0, level - 1);
+  return 100 * l * l;
+}
+function titleForLevel(level) {
+  const idx = Math.min(Math.floor((level - 1) / 5), TITLES.length - 1);
+  return TITLES[idx];
+}
+function progressBar(xp, level, width = 10) {
+  const start = xpAtLevel(level);
+  const end = xpAtLevel(level + 1);
+  const pct = end > start ? Math.min(1, Math.max(0, (xp - start) / (end - start))) : 1;
+  const filled = Math.round(pct * width);
+  return "█".repeat(filled) + "░".repeat(width - filled);
+}
+function todayString(offsetDays = 0) {
+  const tz = global.timezone || "Asia/Karachi";
+  return moment().tz(tz).add(offsetDays, "days").format("YYYY-MM-DD");
+}
+function targetJid(ctx) {
+  if (ctx.mentionedJid && ctx.mentionedJid[0]) return ctx.mentionedJid[0];
+  if (ctx.reply_message && ctx.reply_message.sender) return ctx.reply_message.sender;
+  return ctx.sender || ctx.user || "";
+}
+function displayName(ctx, jid, record) {
+  if (jid === (ctx.sender || ctx.user) && ctx.senderName) return ctx.senderName.split("\n")[0];
+  return (record && record.name) || jid.split("@")[0];
+}
+
+// ---- XP hook: runs on every message, grants XP only for command usage ----
+smd({
+  on: "main",
+  filename: __filename
+}, async (ctx, text, opts) => {
+  try {
+    if (!opts || !opts.icmd) return;
+    const jid = ctx.sender || ctx.user;
+    if (!jid) return;
+    const now = Date.now();
+    const store = loadStore();
+    const record = getRecord(store, jid, ctx.senderName || ctx.pushName || "");
+    if (now - (record.lastGain || 0) < XP_COOLDOWN_MS) return;
+    const before = levelForXp(record.xp);
+    const gain = XP_PER_COMMAND_MIN + Math.floor(Math.random() * (XP_PER_COMMAND_MAX - XP_PER_COMMAND_MIN + 1));
+    record.xp += gain;
+    record.lastGain = now;
+    saveStore(store);
+    const after = levelForXp(record.xp);
+    if (after > before) {
+      await ctx.reply(
+        "🎉 *LEVEL UP!*\n" +
+        "👤 @" + jid.split("@")[0] + " reached *Level " + after + "* — " + titleForLevel(after)
+      ).catch(() => {});
+    }
+  } catch (err) {
+    // XP must never break command handling.
+    console.log("[levelsys] xp hook failed:", err && err.message);
+  }
+});
+
+// ---- .rank / .level -------------------------------------------------------
+smd({
+  pattern: "rank",
+  alias: ["level", "myrank", "profile"],
+  desc: "Shows your level card (XP, title, coins, streak). Reply/mention to check someone else.",
+  category: "level",
+  use: "[@user]",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    const jid = targetJid(ctx) || ctx.sender;
+    const store = loadStore();
+    const record = getRecord(store, jid);
+    saveStore(store);
+    const level = levelForXp(record.xp);
+    const into = record.xp - xpAtLevel(level);
+    const needed = xpAtLevel(level + 1) - xpAtLevel(level);
+    const card =
+      "╭━━「 *LEVEL CARD* 」━━⬢\n" +
+      "│ 👤 *User:* @" + jid.split("@")[0] + " (" + displayName(ctx, jid, record) + ")\n" +
+      "│ 🏅 *Title:* " + titleForLevel(level) + "\n" +
+      "│ 📊 *Level:* " + level + "\n" +
+      "│ ✨ *XP:* " + into + "/" + needed + " " + progressBar(record.xp, level) + "\n" +
+      "│ 🪙 *Coins:* " + (record.coins || 0) + "\n" +
+      "│ 🔥 *Streak:* " + (record.streak || 0) + " day(s)" + (record.streak > 1 ? " — keep it alive!" : "") + "\n" +
+      "╰━━━━━━━━━━━━⬢\n" +
+      "_Use commands to earn XP • " + prefix + "streak for your daily reward_";
+    if (typeof ctx.sendMessage === "function") {
+      return await ctx.sendMessage(ctx.chat, { text: card, mentions: [jid] }, { quoted: ctx });
+    }
+    return await ctx.reply(card);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: rank", err);
+  }
+});
+
+// ---- .streak (daily claim) -------------------------------------------------
+smd({
+  pattern: "streak",
+  alias: ["dailyclaim", "claimdaily", "reward"],
+  desc: "Claim your daily coins. Consecutive days build a streak bonus.",
+  category: "level",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    const jid = ctx.sender || ctx.user;
+    const store = loadStore();
+    const record = getRecord(store, jid, ctx.senderName || ctx.pushName || "");
+    const today = todayString(0);
+    const yesterday = todayString(-1);
+    if (record.lastDay === today) {
+      saveStore(store);
+      return await ctx.reply(
+        "🔥 *Streak:* " + record.streak + " day(s)\n" +
+        "🪙 *Coins:* " + (record.coins || 0) + "\n" +
+        "_Already claimed today — come back tomorrow to keep the streak._"
+      );
+    }
+    record.streak = record.lastDay === yesterday ? (record.streak || 0) + 1 : 1;
+    const reward = Math.min(DAILY_BASE + (record.streak - 1) * DAILY_STREAK_BONUS, DAILY_MAX);
+    const before = levelForXp(record.xp);
+    record.coins = (record.coins || 0) + reward;
+    record.xp += DAILY_XP_BONUS;
+    record.lastDay = today;
+    saveStore(store);
+    const after = levelForXp(record.xp);
+    let msg =
+      "🎁 *Daily reward claimed!*\n" +
+      "🔥 *Streak:* " + record.streak + " day(s)\n" +
+      "🪙 +" + reward + " coins  •  ✨ +" + DAILY_XP_BONUS + " XP\n" +
+      "💰 *Balance:* " + record.coins + " coins\n" +
+      (record.streak > 1 ? "_Bonus grows with your streak (max " + DAILY_MAX + ")._" : "_Claim again tomorrow to start a streak bonus._");
+    if (after > before) {
+      msg += "\n🎉 *LEVEL UP!* You are now *Level " + after + "* — " + titleForLevel(after);
+    }
+    return await ctx.reply(msg);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: streak", err);
+  }
+});
+
+// ---- .top / .leaderboard ----------------------------------------------------
+smd({
+  pattern: "top",
+  alias: ["leaderboard", "lb"],
+  desc: "Top 10 users by XP.",
+  category: "level",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    const store = loadStore();
+    const entries = Object.entries(store)
+      .filter(([, r]) => r && (r.xp || 0) > 0)
+      .sort((a, b) => (b[1].xp || 0) - (a[1].xp || 0))
+      .slice(0, 10);
+    if (!entries.length) {
+      return await ctx.reply("_No XP earned yet. Use some commands to climb the board!_");
+    }
+    const medals = ["🥇", "🥈", "🥉"];
+    let out = "╭━━「 *🏆 LEADERBOARD* 」━━⬢\n";
+    const mentions = [];
+    entries.forEach(([jid, r], i) => {
+      mentions.push(jid);
+      const label = medals[i] || (i + 1) + ".";
+      out += "│ " + label + " @" + jid.split("@")[0] + " — *Lv " + levelForXp(r.xp || 0) + "* (" + (r.xp || 0) + " XP, 🪙 " + (r.coins || 0) + ")\n";
+    });
+    out += "╰━━━━━━━━━━━━⬢";
+    if (typeof ctx.sendMessage === "function") {
+      return await ctx.sendMessage(ctx.chat, { text: out, mentions }, { quoted: ctx });
+    }
+    return await ctx.reply(out);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: top", err);
+  }
+});
+
+// ---- .resetrank (owner only) -------------------------------------------------
+smd({
+  pattern: "resetrank",
+  alias: ["resetlevel"],
+  desc: "Resets a user's level data (owner only).",
+  category: "level",
+  use: "[@user]",
+  fromMe: true,
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    const jid = targetJid(ctx) || ctx.sender;
+    const store = loadStore();
+    if (store[jid]) delete store[jid];
+    saveStore(store);
+    return await ctx.reply("🗑️ Level data cleared for @" + String(jid).split("@")[0] + ".");
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: resetrank", err);
+  }
+});

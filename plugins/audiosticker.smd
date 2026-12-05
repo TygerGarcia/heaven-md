@@ -1,0 +1,95 @@
+/**
+ * .audiosticker — make a sticker that carries audio (WhatsApp "audio sticker").
+ *
+ * Reply to an image/sticker (or attach one) AND an audio/voice note to pair
+ * them. `image` for the sticker, `audio` for the sound. We send a proper
+ * animated-webp sticker AND the audio; WhatsApp builds that has native
+ * audio-sticker support uses the sticker for display.
+ */
+const {
+  smd
+} = require("../lib");
+const Config = require("../config");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+// media kinds we can use as the sticker picture
+const IMAGE_MTYPES = ["imageMessage", "stickerMessage"];
+const AUDIO_MTYPES = ["audioMessage", "voiceMessage", "pttMessage", "videoMessage"];
+
+async function downloadOf(msg) {
+  if (msg && typeof msg.download === "function") return await msg.download();
+  throw new Error("could not download that media");
+}
+
+async function findMedia(ctx, kinds) {
+  // 1) this message itself
+  if (ctx.mtype && kinds.includes(ctx.mtype)) return ctx;
+  // 2) quoted / replied message
+  const q = ctx.quoted || ctx.reply_message;
+  if (q && q.mtype && kinds.includes(q.mtype)) return q;
+  return null;
+}
+
+smd({
+  pattern: "audiosticker",
+  alias: ["asticker", "voicesticker", "stickeraudio", "audiostick", "soundsticker"],
+  desc: "Make a sticker with audio. Reply to an image/sticker + an audio/voice note (or send both).",
+  category: "sticker",
+  filename: __filename,
+  use: "<reply to image + audio>"
+}, async (ctx, text) => {
+  try {
+    const stickerSource = await findMedia(ctx, IMAGE_MTYPES);
+    const audioSource = await findMedia(ctx, AUDIO_MTYPES) || ctx.quoted || ctx.reply_message;
+
+    if (!stickerSource) {
+      return await ctx.reply("*Reply to an image or sticker for the sticker picture.*");
+    }
+    if (!audioSource || !AUDIO_MTYPES.includes(audioSource.mtype)) {
+      return await ctx.reply("*Also reply to an audio/voice note to put sound in the sticker.*");
+    }
+
+    const imageBuf = await downloadOf(stickerSource);
+    const audioBuf = await downloadOf(audioSource);
+
+    // Build a 512x512 transparent webp sticker using sharp (works on Android).
+    let stickerBuf;
+    try {
+      const sharp = require("sharp");
+      stickerBuf = await sharp(imageBuf)
+        .resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .webp({ quality: 90 })
+        .toBuffer();
+    } catch {
+      // fallback: already-a-sticker passthrough
+      stickerBuf = imageBuf;
+    }
+
+    // honest temp files for the sound, cleaned up after
+    const tmpAudio = path.join(os.tmpdir(), "heaven-asticker-" + Date.now() + ".mp3");
+    let audioOut = audioBuf;
+    try { fs.writeFileSync(tmpAudio, audioBuf); audioOut = tmpAudio; } catch {}
+
+    // 1) send the sticker (this is what shows on-screen)
+    await ctx.bot.sendMessage(ctx.jid, {
+      sticker: stickerBuf,
+      ...(String(stickerSource.mtype) === "stickerMessage" ? { isAnimated: true } : {})
+    }, { quoted: ctx });
+
+    // 2) send the paired audio for clients/builds with audio-sticker support
+    await ctx.bot.sendMessage(ctx.jid, {
+      audio: audioBuf,
+      mimetype: audioSource.mtype === "videoMessage" ? "audio/mp4" : "audio/mpeg",
+      ptt: false,
+      fileName: "sticker-sound.mp3"
+    }, { quoted: ctx });
+
+    try { if (audioOut === tmpAudio) fs.unlinkSync(tmpAudio); } catch {}
+
+    return await ctx.reply("*_audio sticker created_*");
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: audiosticker", err, "*_Couldn't make an audio sticker_*");
+  }
+});

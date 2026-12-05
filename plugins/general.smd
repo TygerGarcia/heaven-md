@@ -1,0 +1,609 @@
+/**
+//══════════════════════════════════════════════════════════════════════════════════════════════════════//
+//                                                                                                      //
+//                                ＷＨＡＴＳＡＰＰ ＢＯＴ－ＭＤ ＢＥＴＡ                                   //
+//                                                                                                      // 
+//                                         Ｖ：1．2．8                                                   // 
+//                                                                                                      // 
+//            ███████╗██╗   ██╗██╗  ██╗ █████╗ ██╗██╗         ███╗   ███╗██████╗                        //
+//            ██╔════╝██║   ██║██║  ██║██╔══██╗██║██║         ████╗ ████║██╔══██╗                       //
+//            ███████╗██║   ██║███████║███████║██║██║         ██╔████╔██║██║  ██║                       //
+//            ╚════██║██║   ██║██╔══██║██╔══██║██║██║         ██║╚██╔╝██║██║  ██║                       //
+//            ███████║╚██████╔╝██║  ██║██║  ██║██║███████╗    ██║ ╚═╝ ██║██████╔╝                       //
+//            ╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚══════╝    ╚═╝     ╚═╝╚═════╝                        //
+//                                                                                                      //
+//                                                                                                      //
+//                                                                                                      //
+//══════════════════════════════════════════════════════════════════════════════════════════════════════//
+*
+   * @project_name : Heaven-Md
+   * @author : Heaven-Md
+   * @description : Heaven-Md, a multi-functional WhatsApp bot.
+   * @version 1.2.8
+*
+* 
+   * Heaven-Md.
+   * © 2026 Heaven-Md.
+*/
+
+let Heaven_Md = "Heaven-Md Whatsapp bot md";
+const util = require("util");
+const fs = require("fs-extra");
+const {
+  cmd
+} = require("../lib/plugins");
+const {
+  formatp,
+  formatDate,
+  TelegraPh,
+  aitts,
+  tlang,
+  botpic,
+  smd,
+  prefix,
+  fetchJson,
+  runtime,
+  Config,
+  parsedJid,
+  sleep,
+  createUrl
+} = require("../lib");
+const {
+  llamaChat,
+  mistralChat,
+  dalleImage,
+  stableImage,
+  fluxImage
+} = require("../lib/gtech-ai");
+const axios = require("axios");
+const os = require("os");
+const speed = require("performance-now");
+async function removeBackground(imageUrl) {
+  try {
+    const response = await axios.post("https://api.remove.bg/v1.0/removebg", {
+      image_url: imageUrl,
+      size: "auto"
+    }, {
+      headers: {
+        "X-Api-Key": Config.REMOVE_BG_KEY
+      },
+      responseType: "arraybuffer"
+    });
+    return Buffer.from(response.data, "binary");
+  } catch (err) {
+    console.log("error in removeBackground : ", err && err.message || err);
+    return false;
+  }
+}
+smd({
+  pattern: "chat",
+  desc: "chat with an AI",
+  category: "ai",
+  use: "<Hii, Heaven-Md>",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    let prompt = text || ctx.reply_text;
+    if (!prompt) {
+      return ctx.reply("Provide me a query ex Who is Heaven-Md");
+    }
+    return ctx.reply(await llamaChat(prompt));
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: chat", err, "*_no responce from chatbot, sorry!!_*");
+  }
+});
+smd({
+  pattern: "gpt",
+  desc: "chat with an AI",
+  category: "ai",
+  use: "<Hii, Heaven-Md>",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    let prompt = text || ctx.reply_text;
+    if (!prompt) {
+      return ctx.reply("Provide me a query ex Who is Heaven-Md");
+    }
+    return ctx.send(await llamaChat(prompt));
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: gpt", err, "*_no responce from chatgpt, sorry!!_*");
+  }
+});
+smd({
+  pattern: "fgpt",
+  desc: "chat with an AI",
+  category: "ai",
+  use: "<query>",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    let prompt = text || ctx.reply_text;
+    if (!prompt) {
+      return ctx.reply("Provide me a query ex Who is Heaven-Md");
+    }
+    return ctx.send(await mistralChat(prompt));
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: fgpt", err, "*_no responce from chatgpt, sorry!!_*");
+  }
+});
+smd({
+  pattern: "dalle",
+  alias: ["dall", "dall-e"],
+  desc: "chat with an AI",
+  category: "ai",
+  use: "<Hii, Heaven-Md>",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    if (!text) {
+      return await ctx.reply("*Give Me A Query To Get Dall-E Reponce?*");
+    }
+    const image = await dalleImage(text);
+    return await ctx.send(image, {
+      caption: "[PROMPT]: ```" + text + " ```  \n " + Config.caption + " "
+    }, "image", ctx);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: dalle", err, "*_No responce from Dall-E Ai, Sorry!!_*");
+  }
+});
+smd({
+  pattern: "imagine",
+  alias: ["imagin"],
+  desc: "chat with an AI",
+  category: "ai",
+  use: "<boy walking on street>",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    let prompt = text || ctx.reply_text;
+    if (!prompt) {
+      return await ctx.reply("*Give Me A Query To Get imagination?*");
+    }
+    const image = await stableImage(prompt);
+    return await ctx.send(image, {
+      caption: "*[IMAGININATION]:* ```" + prompt + " ```  \n " + Config.caption + " "
+    }, "image", ctx);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: imagine", err, "*_No responce from Server side, Sorry!!_*");
+  }
+});
+smd({
+  pattern: "imagine2",
+  alias: ["imagin2"],
+  desc: "chat with an AI",
+  category: "ai",
+  use: "<boy walking on street>",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    let prompt = text || ctx.reply_text;
+    if (!prompt) {
+      return await ctx.reply("*Give Me A Query To Get imagination?*");
+    }
+    const image = await fluxImage(prompt);
+    return await ctx.send(image, {
+      caption: "*[IMAGININATION]:* ```" + prompt + " ```  \n " + Config.caption + " "
+    }, "image", ctx);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: imagine2", err, "*_No responce from Server side, Sorry!!_*");
+  }
+});
+smd({
+  pattern: "rmbg",
+  alias: ["removebg"],
+  category: "ai",
+  filename: __filename,
+  desc: "Remove image Background."
+}, async ctx => {
+  try {
+    if (!Config.REMOVE_BG_KEY) {
+      return ctx.reply("```You Dont Have REMOVE_BG_KEY \nPlease Create RemoveBG KEY from Given Link \nhttps://www.remove.bg/\nAnd Set Key in REMOVE_BG_KEY Var```");
+    }
+    let mediaTypes = ["imageMessage"];
+    let quoted = mediaTypes.includes(ctx.mtype) ? ctx : ctx.reply_message;
+    if (!quoted || !mediaTypes.includes(quoted?.mtype || "null")) {
+      return await ctx.send("*_Uhh Dear, Reply to an image_*");
+    }
+    let media = await ctx.bot.downloadAndSaveMediaMessage(quoted);
+    let prompt = await TelegraPh(media);
+    try {
+      fs.unlinkSync(media);
+    } catch {}
+    let rmbgResult = await removeBackground(prompt);
+    if (rmbgResult) {
+      await ctx.send(rmbgResult, {
+        caption: Config.caption
+      }, "image", ctx);
+    } else {
+      await ctx.send("*_Request not be preceed!!_*");
+    }
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: rmbg", err, "*_No responce from remove.bg, Sorry!!_*");
+  }
+});
+smd({
+  pattern: "readmore",
+  alias: ["rmore", "readmor"],
+  desc: "Adds *readmore* in given text.",
+  category: "general",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    let quoted = text ? text : ctx.reply_text;
+    if (!quoted) {
+      quoted = "*Uhh Dear,Please provide text*\n*Eg:- _.readmor text1 readmore text2_*";
+    } else {
+      quoted += " ";
+    }
+    if (quoted.includes("readmore")) {
+      await ctx.reply(quoted.replace(/readmore/, String.fromCharCode(8206).repeat(4001)));
+    } else {
+      await ctx.reply(quoted.replace(" ", String.fromCharCode(8206).repeat(4001)));
+    }
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand : readmore", err, false);
+  }
+});
+let pmtypes = ["videoMessage", "imageMessage"];
+cmd({
+  pattern: "url",
+  alias: ["createurl"],
+  category: "general",
+  filename: __filename,
+  desc: "image to url.",
+  use: "<video | image>"
+}, async ctx => {
+  try {
+    let quoted = pmtypes.includes(ctx.mtype) ? ctx : ctx.reply_message;
+    if (!quoted || !pmtypes.includes(quoted?.mtype)) {
+      return ctx.reply("*_Uhh Dear, Reply To An Image/Video!_*");
+    }
+    let media = await ctx.bot.downloadAndSaveMediaMessage(quoted);
+    let url = await createUrl(media);
+    if (!url) {
+      return ctx.reply("*_Failed To Create Url!_*");
+    }
+    try {
+      fs.unlink(media);
+    } catch {}
+    await ctx.send(util.format(url), {}, "suhail", quoted);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand url", err);
+  }
+});
+cmd({
+  pattern: "upload",
+  alias: ["url2"],
+  category: "general",
+  filename: __filename,
+  desc: "image to url.",
+  use: "<video | image>"
+}, async ctx => {
+  try {
+    let quoted = pmtypes.includes(ctx.mtype) ? ctx : ctx.reply_message;
+    if (!quoted || !pmtypes.includes(quoted?.mtype)) {
+      return ctx.reply("*_Uhh Dear, Reply To An Image/Video!_*");
+    }
+    let media = await ctx.bot.downloadAndSaveMediaMessage(quoted);
+    let uploaded = await createUrl(media, "uguMashi");
+    try {
+      fs.unlink(media);
+    } catch {}
+    if (!uploaded || !uploaded.url) {
+      return ctx.reply("*_Failed To Create Url!_*");
+    }
+    await ctx.send(util.format(uploaded.url), {}, "suhail", quoted);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand upload", err);
+  }
+});
+smd({
+  pattern: "calc",
+  desc: "calculate an equation.",
+  category: "general",
+  use: "<equation>",
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    if (!text) {
+      return await ctx.reply("*Please enter a math operation*\n*Example: .calc 22+12*");
+    }
+    let expression = text.replace(/\s+/g, "");
+    if (!/^(\d+([-+%*/]\d+)+)$/.test(expression)) {
+      return await ctx.reply("Please enter a valid mathematical operation.");
+    }
+    const evaluate = source => {
+      return new Function("return " + source)();
+    };
+    const value = evaluate(expression);
+    if (expression.includes("/") && expression.split("/").some(item => item === "0")) {
+      return ctx.reply("Cannot divide by zero.");
+    }
+    if (expression.split(/[-+%*/]/).length <= 2) {
+      const [calcPrefix, operator, symbol] = expression.match(/\d+|[-+%*/]/g);
+      return await ctx.reply(calcPrefix + " " + operator + " " + symbol + " = " + value);
+    } else {
+      return await ctx.reply("Result: " + value);
+    }
+  } catch (err) {
+    return await ctx.error(err + "\n\ncommand: calc", err);
+  }
+});
+async function getDateTime() {
+  const now = new Date();
+  const date = now.toISOString().slice(0, 10);
+  const time = now.toLocaleTimeString();
+  return {
+    date: date,
+    time: time
+  };
+}
+smd({
+  pattern: "repo",
+  alias: ["git", "sc", "script"],
+  desc: "Sends info about repo",
+  category: "general",
+  filename: __filename
+}, async ctx => {
+  try {
+    let caption = ("\nI'm " + Config.botname + ". A WhatsApp bot with rich features, Created By *" + Config.ownername + "*. 🔰\n\n  *❲❒❳ Version:* " + Config.VERSION + "\n  *❲❒❳ Prefix:* " + prefix + "\n  *❲❒❳ Mode:* " + Config.WORKTYPE + "\n" + (Config.caption ? "\n\n" + Config.caption : "")).trim();
+    return await ctx.sendUi(ctx.jid, {
+      caption: caption
+    });
+  } catch (err) {
+    console.log("command: repo\n", err);
+  }
+});
+smd({
+  pattern: "status",
+  alias: ["about", "info"],
+  desc: "To check bot status",
+  category: "general",
+  filename: __filename
+}, async ctx => {
+  try {
+    const unused = process.uptime();
+    const timestampe = speed();
+    const latensie = speed() - timestampe;
+    let caption = (" 🔰 *I am " + Config.botname + "* 🔰\n  *❲❒❳ Description:* A WhatsApp bot with rich features, Created By *" + Config.ownername + "*.\n\n  *❲❒❳ Speed:* " + latensie.toFixed(4) + " ms\n  *❲❒❳ Uptime:* " + runtime(process.uptime()) + "\n  *❲❒❳ Version:* " + Config.VERSION + "\n  *❲❒❳ Owner:*  " + Config.ownername + "\n" + (global.gurl ? "\n  *❲❒❳ Support:* _" + global.gurl + "_ \n" : "") + (Config.caption ? "\n\n" + Config.caption : "")).trim();
+    return await ctx.bot.sendUi(ctx.jid, {
+      caption: caption
+    });
+  } catch {}
+});
+smd({
+  pattern: "cpu",
+  desc: "To check bot status",
+  category: "general",
+  filename: __filename
+}, async ctx => {
+  try {
+    const memoryUsage = process.memoryUsage();
+    const samples = os.cpus().map(item => {
+      item.total = Object.keys(item.times).reduce((acc, entry) => acc + item.times[entry], 0);
+      return item;
+    });
+    const stats = samples.reduce((acc, item, unused, {
+      length: sampleList
+    }) => {
+      acc.total += item.total;
+      acc.speed += item.speed / sampleList;
+      acc.times.user += item.times.user;
+      acc.times.nice += item.times.nice;
+      acc.times.sys += item.times.sys;
+      acc.times.idle += item.times.idle;
+      acc.times.irq += item.times.irq;
+      return acc;
+    }, {
+      speed: 0,
+      total: 0,
+      times: {
+        user: 0,
+        nice: 0,
+        sys: 0,
+        idle: 0,
+        irq: 0
+      }
+    });
+    const timestampe = speed();
+    const latensie = speed() - timestampe;
+    var startTime = performance.now();
+    var endTime = performance.now();
+    const respon = ("*❲❒❳ " + Config.botname + " Server Info ❲❒❳*\n\n  *❲❒❳ Runtime:* " + runtime(process.uptime()) + "\n  *❲❒❳ Speed:* " + latensie.toFixed(3) + "/" + (endTime - startTime).toFixed(3) + " ms\n  *❲❒❳ RAM:* " + formatp(os.totalmem() - os.freemem()) + " / " + formatp(os.totalmem()) + "\n\n  *❲❒❳ Memory Usage:*\n      " + Object.keys(memoryUsage).map((item, index, items) => item.padEnd(Math.max(...items.map(entry => entry.length)), " ") + ": " + formatp(memoryUsage[item])).join("\n      ") + "\n\n" + (samples[0] ? "  *❲❒❳ Total CPU Usage:*\n  *" + samples[0].model.trim() + " (" + stats.speed + " MHZ)*\n      " + Object.keys(stats.times).map(item => "-" + (item + "").padEnd(6) + ": " + (stats.times[item] * 100 / stats.total).toFixed(2) + "%").join("\n      ") + "\n\n  *❲❒❳ CPU Core Usage (" + samples.length + " Core CPU)*\n  " + samples.map((item, index) => "*Core " + (index + 1) + ": " + item.model.trim() + " (" + item.speed + " MHZ)*\n      " + Object.keys(item.times).map(entry => "-" + (entry + "").padEnd(6) + ": " + (item.times[entry] * 100 / item.total).toFixed(2) + "%").join("\n      ")).join("\n\n") : "") + "\n").trim();
+    return await ctx.send(respon, {}, "", ctx);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: cpu", err, "*_No responce from Server side, Sorry!!_*");
+  }
+});
+smd({
+  pattern: "advt",
+  alias: ["advertisement"],
+  category: "ai",
+  desc: "Advertise of your Message, by sending it to provided nmbr range.",
+  use: "9231844741xx,Your_text_here",
+  fromMe: true,
+  filename: __filename
+}, async (ctx, text) => {
+  try {
+    let expression = text ? text : ctx.reply_text;
+    if (!expression) {
+      return await ctx.reply("*Advertise of your Message*\n*by sending it to provided nmbr range.*\n" + prefix + "advt 9231844741xx,Your_text_here");
+    }
+    const separatorIndex = expression.indexOf(",");
+    if (separatorIndex === -1) {
+      return await ctx.send("*Invalid format. Please provide number and Message separated by a comma.*");
+    }
+    let calcExpression = "" + expression.slice(0, separatorIndex).trim();
+    let replyText = expression.slice(separatorIndex + 1).trim() + "\n\n\n" + Config.caption;
+    if (!calcExpression.includes("x")) {
+      return ctx.send("*You did not add x in number.*\n*Ex: " + prefix + "advt 9231844741xx,Your_Message_here*  \n " + Config.caption);
+    }
+    await ctx.send("*Sending message to given number range.!*\n*It may take some time, so wait please*");
+    function lastIndexOf(calcText, separator) {
+      return calcText.split(separator).length - 1;
+    }
+    var calcPrefix = calcExpression.split("x")[0];
+    var operand = calcExpression.split("x")[lastIndexOf(calcExpression, "x")] ? calcExpression.split("x")[lastIndexOf(calcExpression, "x")] : "";
+    var result = lastIndexOf(calcExpression, "x");
+    var operandCount;
+    if (result == 1) {
+      operandCount = 10;
+    } else if (result == 2) {
+      operandCount = 100;
+    } else if (result == 3) {
+      operandCount = 1000;
+    } else if (result > 3) {
+      return await ctx.send("*Only 3(x) are Allowed in number*");
+    }
+    let adDoneText = 0;
+    let numbers = "";
+    var number = "";
+    for (let i = 0; i < operandCount; i++) {
+      var results = await ctx.bot.onWhatsApp("" + calcPrefix + i + operand + "@s.whatsapp.net");
+      if (results[0]) {
+        number = results[0].jid;
+        if (numbers.includes(number)) {
+          continue;
+        }
+        await sleep(1500);
+        await ctx.bot.sendMessage(number, {
+          text: replyText
+        });
+        numbers = numbers + "," + number;
+        adDoneText += 1;
+      }
+    }
+    return await ctx.send("*_Advertisement of your Message is Done,_* \n\n*_Message Succesfully sent to " + adDoneText + " chats_*\nLast_User: " + number.split("@")[0] + "\nSearch_No: " + operandCount + " number searched\n\n\n" + Config.caption);
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: dalle", err, "*_No responce from Server side, Sorry!!_*");
+  }
+});
+const heaven_md_AnonyMsg = {};
+let isAnnonyMsgAlive = "";
+let cmdName = "rcg";
+class AnonymousMsg {
+  constructor() {
+    this.id = "";
+    this.sender = "";
+    this.reciever = "";
+    this.senderMsg = "";
+    this.tellinfo = 0;
+    this.howmanyreply = 0;
+  }
+}
+smd({
+  pattern: "anonymsg",
+  alias: ["recognition", "anonychat"],
+  desc: "Send message Annonymously",
+  category: "ai",
+  use: "<Hii, Heaven-Md>",
+  filename: __filename
+}, async (ctx, text, {
+  smd: smdHelper
+}) => {
+  try {
+    let number = text ? text : ctx.reply_text;
+    if (!number) {
+      return await ctx.send("*provide number with msg to send Anonymously.* \n*Example " + (prefix + smdHelper) + " 1234567890,your_Message*", {}, "", ctx);
+    }
+    if (ctx.isCreator && number === "info") {
+      return await ctx.reply(isAnnonyMsgAlive == "" ? "*Theres no Anonymous Chat created yet*" : "*Anonymous Chat Recivers*\n_" + isAnnonyMsgAlive + "_");
+    }
+    const separatorIndex = number.indexOf(",");
+    if (separatorIndex === -1) {
+      return await ctx.reply("*Invalid format. Please provide both number and Message separated by a comma.*");
+    }
+    let targetNumber = number.slice(0, separatorIndex).trim() + "@s.whatsapp.net";
+    let info = number.slice(separatorIndex + 1).trim();
+    let recipients = (await parsedJid(targetNumber)) || [];
+    if (recipients[0]) {
+      const {
+        date: dateText,
+        time: anonDate
+      } = await getDateTime();
+      const msgId = "anony-msg-" + Math.floor(100000 + Math.random() * 900000);
+      heaven_md_AnonyMsg[msgId] = new AnonymousMsg();
+      let msg = heaven_md_AnonyMsg[msgId];
+      msg.id = msgId;
+      msg.sender = ctx.sender;
+      msg.reciever = recipients[0];
+      msg.msgStatus = true;
+      msg.senderMsg = ctx;
+      info = "*ʜᴇᴀᴠᴇɴ-ᴍᴅ • ᴀɴɴᴏɴʏᴍᴏᴜs ᴍsɢ*\n\n*Msg_Id:* " + msg.id + "\n*Date:* _" + dateText + "_\n*Time:* _" + anonDate + "_\n\n*Message:* " + info + "\n\n\n" + Config.caption;
+      isAnnonyMsgAlive = isAnnonyMsgAlive + "," + msg.reciever;
+      await ctx.bot.sendMessage(msg.reciever, {
+        text: info
+      });
+      return await ctx.reply("*_Anonymous message sent succesfully_*");
+    } else {
+      return await ctx.reply("*_Provided number is not valid!!!_*");
+    }
+  } catch (err) {
+    await ctx.error(err + "\n\ncommand: " + smdHelper, err, "*_Can't send annonymously message yet, Sorry!!_*");
+  }
+});
+smd({
+  on: "text"
+}, async ctx => {
+  try {
+    if (ctx.quoted && isAnnonyMsgAlive.includes(ctx.sender) && ctx.text.length > 2) {
+      const operands = ctx.reply_text.split("\n");
+      if (operands.length < 3) {
+        return;
+      }
+      if (ctx.reply_text.includes("ʜᴇᴀᴠᴇɴ-ᴍᴅ • ᴀɴɴᴏɴʏᴍᴏᴜs ᴍsɢ") && operands[0].includes("ʜᴇᴀᴠᴇɴ-ᴍᴅ • ᴀɴɴᴏɴʏᴍᴏᴜs ᴍsɢ") && operands[2].includes("Msg_Id")) {
+        let id = "" + operands[2].replace("*Msg_Id:* ", "").trim();
+        let entry = heaven_md_AnonyMsg[id];
+        if (!entry) {
+          return;
+        }
+        try {
+          if (entry) {
+            let command = ctx.text.split(",")[0].trim();
+            if (command.toLowerCase().startsWith("reply")) {
+              entry.howmanyreply += 1;
+              const replyText = ctx.text.indexOf(",");
+              let anonReplyText = "*ʜᴇᴀᴠᴇɴ-ᴍᴅ • ʏᴏᴜʀ ᴀɴᴏɴʏ-ᴍsɢ ʀᴇᴘʟʏ*\n\n*_From @" + entry.reciever.split("@")[0] + "_*\n*_Msg_Id: " + entry.id + "_*\n\n*Message:* " + ctx.text.slice(replyText + 1).trim() + "\n\n\n\n" + Config.caption;
+              if (entry.howmanyreply >= 2) {
+                isAnnonyMsgAlive = isAnnonyMsgAlive.replace("," + ctx.sender, "");
+              }
+              await ctx.bot.sendMessage(entry.sender, {
+                text: anonReplyText,
+                mentions: [entry.reciever]
+              }, {
+                quoted: entry.senderMsg
+              });
+              if (entry.howmanyreply >= 2) {
+                isAnnonyMsgAlive = isAnnonyMsgAlive.replace("," + ctx.sender, "");
+                delete heaven_md_AnonyMsg[id];
+              }
+              return await ctx.reply("*_Your Message succesfully deliver to User_* " + (entry.howmanyreply == 1 ? "\n*you can reply 1 more time*" : "") + " ");
+            } else if (entry.tellinfo === 0) {
+              entry.tellinfo = 1;
+              let replyText = "*Basically, Its an Annonymous Message*\n\n_Msg_Id: " + entry.id + "_\n_this message sended by a chatbot_\n_User not wants to expose itself to send that msg_\n\n\n*if you wanna reply to that user,*\n*Send msg by replying to above message*\n*Type like:* reply, Type_your_Message_Here\n*Example:* reply, Can you text me from your number\n\n\n" + Config.caption;
+              ctx.bot.sendMessage(entry.reciever, {
+                text: replyText
+              }, {
+                quoted: ctx
+              });
+            } else if (entry.tellinfo === 1) {
+              entry.tellinfo = 2;
+              ctx.reply("*Please follow the format if reply to msg*\n*Type like: _reply, Type_your_Message_Here_*");
+            }
+          }
+        } catch (err) {
+          console.log("error : ", err);
+        }
+      }
+    }
+  } catch {}
+});
+smd({
+  pattern: "aitts",
+  desc: "Text to Voice Using Eleven Lab Ai",
+  category: "ai",
+  use: "<Hii, Heaven-Md>",
+  filename: __filename
+}, async (ctx, text) => {
+  await aitts(ctx, text || ctx.reply_text);
+});

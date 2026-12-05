@@ -1,0 +1,18 @@
+# Keep local build artifacts and secrets out of the deployed image/archive.
+# The server runs its own `npm install`, so never ship node_modules (it is
+# also built for the wrong CPU/OS on a phone).
+node_modules/
+temp/*
+*.log
+.env
+.env.*
+!.env.example
+.git/
+
+# WhatsApp session keys and runtime data are regenerated on the server.
+# To stay logged in without re-pairing, set SESSION_ID in the panel instead.
+lib/Heaven_Baileys/
+data/json/*.json
+data/store/
+data/lid/
+.serena/

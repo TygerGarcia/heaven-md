@@ -1,0 +1,105 @@
+/**
+ * 20 extra self-contained text/utility commands for Heaven-Md.
+ */
+const {
+  smd
+} = require("../lib");
+
+const grab = (ctx, text) => String((text && text.trim()) ? text : (ctx.reply_text || "")).trim();
+
+// .echo <text>
+smd({ pattern: "echo", desc: "Repeat back your text.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(grab(ctx, text) || "…"));
+
+// .upper <text>
+smd({ pattern: "upper", alias: ["uppercase"], desc: "UPPERCASE text.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(grab(ctx, text).toUpperCase() || "give me text"));
+
+// .lower <text>
+smd({ pattern: "lower", alias: ["lowercase"], desc: "lowercase text.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(grab(ctx, text).toLowerCase() || "give me text"));
+
+// .capitalize <text>
+smd({ pattern: "capitalize", alias: ["titlecase"], desc: "Capitalize first letter of each word.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => {
+    const s = grab(ctx, text);
+    return ctx.reply(s ? s.replace(/\b\w/g, c => c.toUpperCase()) : "give me text");
+  });
+
+// .trim <text>
+smd({ pattern: "trim", desc: "Trim leading/trailing whitespace and collapse spaces.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(grab(ctx, text).replace(/\s+/g, " ").trim() || "nothing to trim"));
+
+// .length <text>
+smd({ pattern: "length", alias: ["len"], desc: "Character count.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => { const s = grab(ctx, text); return ctx.reply("*" + s.length + "* chars (" + (s ? s.length : 0) + " incl. spaces)"); });
+
+// .wordcount <text>
+smd({ pattern: "wordcount", alias: ["wc"], desc: "Count words.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => { const w = grab(ctx, text).split(/\s+/).filter(Boolean); return ctx.reply("*" + w.length + "* words"); });
+
+// .shuffle <items...>
+smd({ pattern: "shuffle", desc: "Shuffle words or a comma list.", category: "misc", filename: __filename, use: "<items...>" },
+  async (ctx, text) => {
+    let arr = grab(ctx, text).split(/\s*,\s*|\n/).map(x => x.trim()).filter(Boolean);
+    if (arr.length < 2) arr = grab(ctx, text).split(/\s+/).filter(Boolean);
+    if (!arr.length) return ctx.reply("give me something to shuffle");
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    return ctx.reply(arr.join(", "));
+  });
+
+// .slug <text>
+smd({ pattern: "slug", desc: "Make a URL slug.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(grab(ctx, text).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "give me text"));
+
+// .camel <text>
+smd({ pattern: "camel", alias: ["camelcase"], desc: "camelCase.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => { const p = grab(ctx, text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); return ctx.reply(p.length ? p[0] + p.slice(1).map(w => w[0].toUpperCase() + w.slice(1)).join("") : "give me text"); });
+
+// .snake <text>
+smd({ pattern: "snake", alias: ["snakecase"], desc: "snake_case.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(grab(ctx, text).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "give me text"));
+
+// .kebab <text>
+smd({ pattern: "kebab", alias: ["kebabcase"], desc: "kebab-case.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(grab(ctx, text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "give me text"));
+
+// .hex <text>
+smd({ pattern: "hex", desc: "Hex-encode text (UTF-8).", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(Buffer.from(grab(ctx, text), "utf8").toString("hex") || "give me text"));
+
+// .rot13 <text>
+smd({ pattern: "rot13", desc: "ROT13 letter rotation.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => ctx.reply(grab(ctx, text).replace(/[a-zA-Z]/g, c => { const b = c <= "Z" ? 65 : 97; return String.fromCharCode((c.charCodeAt(0) - b + 13) % 26 + b); })));
+
+// .mock <text>
+smd({ pattern: "mock", alias: ["spongebob"], desc: "sPoNgEbOb MoCk text.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => { const s = grab(ctx, text); let up = false; return ctx.reply(Array.from(s).map(c => { if (/[a-zA-Z]/.test(c)) { up = !up; return up ? c.toUpperCase() : c.toLowerCase(); } return c; }).join("")); });
+
+// .leet <text>
+smd({ pattern: "leet", alias: ["1337"], desc: "1337 speak.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => { const m = { a: "4", e: "3", i: "1", o: "0", s: "5", t: "7", l: "1", g: "9", b: "8" }; return ctx.reply(grab(ctx, text).replace(/[aeiostlgb]/gi, c => m[c.toLowerCase()] || c)); });
+
+// .palindrome <text>
+smd({ pattern: "palindrome", desc: "Check if text is a palindrome.", category: "misc", filename: __filename, use: "<text>" },
+  async (ctx, text) => { const n = grab(ctx, text).toLowerCase().replace(/[^a-z0-9]/g, ""); return ctx.reply(n && n === Array.from(n).reverse().join("") ? "✅ palindrome" : "❌ not a palindrome"); });
+
+// .removeword <word> <text>
+smd({ pattern: "removeword", desc: "Remove a word from text.", category: "misc", filename: __filename, use: "<word> <text>" },
+  async (ctx, text) => { const m = grab(ctx, text).split(/\s+/); const word = m.shift(); const rest = m.join(" "); return ctx.reply(rest.split(new RegExp("\\b" + (word || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi")).join("").replace(/\s+/g, " ").trim() || rest); });
+
+// .replace <find>|<with>|<text>
+smd({ pattern: "replace", alias: ["subst"], desc: "Replace in text. `.replace a|b|some text`.", category: "misc", filename: __filename, use: "<find>|<with>|<text>" },
+  async (ctx, text) => { const parts = grab(ctx, text).split("|"); if (parts.length < 3) return ctx.reply("example: `.replace a|b|banana`."); const [find, withWhat, body] = parts; return ctx.reply(body.split(find).join(withWhat)); });
+
+// .time
+smd({ pattern: "time", alias: ["clock"], desc: "Current time.", category: "misc", filename: __filename },
+  async ctx => ctx.reply("🕒 " + new Date().toLocaleTimeString("en-US")));
+
+// .timestamp
+smd({ pattern: "timestamp", desc: "Unix timestamp (seconds + ms).", category: "misc", filename: __filename },
+  async ctx => { const d = new Date(); return ctx.reply("*" + Math.floor(d.getTime() / 1000) + "* (" + d.getTime() + " ms)"); });
+
+// .random [max]
+smd({ pattern: "random", alias: ["rand"], desc: "Random integer 1..max (default 100).", category: "misc", filename: __filename, use: "[max]" },
+  async (ctx, text) => { let m = parseInt(String(text || "").trim(), 10); if (!Number.isFinite(m) || m < 1) m = 100; return ctx.reply("🎲 *" + (1 + Math.floor(Math.random() * m)) + "*"); });

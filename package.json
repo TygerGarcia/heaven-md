@@ -1,0 +1,99 @@
+{
+  "name": "heaven-md",
+  "version": "3.1.0-dev",
+  "status": "testing heaven-md-3",
+  "description": "Multi device whatsapp bot.",
+  "main": "index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "termux": "node index.js",
+    "run": "node node_modules/pm2/bin/pm2 start index.js --deep-monitoring --attach --name Heaven-Md",
+    "heaven": "node node_modules/pm2/bin/pm2 start index.js --deep-monitoring --attach --name Heaven-Md",
+    "stop": "node node_modules/pm2/bin/pm2 stop Heaven-Md",
+    "doctor": "node scripts/doctor.js"
+  },
+  "author": "Heaven-Md",
+  "license": "MIT",
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^6.7.24",
+    "aptoide-scraper": "1.0.1",
+    "async-g-i-s": "^1.5.5",
+    "axios": "^1.22.0",
+    "cheerio": "^1.2.0",
+    "discord-mongoose-economy": "^1.2.0",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "file-type": "^21.3.4",
+    "form-data": "^4.0.0",
+    "fs-extra": "^11.4.1",
+    "google-tts-api": "^2.0.2",
+    "human-readable": "^0.2.1",
+    "jimp": "^1.7.0",
+    "link-preview-js": "^4.0.4",
+    "mediaforge": "^2.2.0",
+    "megajs": "^1.3.10",
+    "moment-timezone": "^0.6.6",
+    "mongoose": "^8.24.12",
+    "mumaker": "^2.0.0",
+    "node-cron": "^3.0.3",
+    "node-fetch": "^2.6.1",
+    "node-webpmux": "^3.1.0",
+    "performance-now": "^2.1.0",
+    "pg": "^8.23.1",
+    "pino": "^7.11.0",
+    "pm2": "^7.1.4",
+    "qrcode": "1.5.4",
+    "secktor-pack": "0.0.1-development",
+    "sharp": "^0.35.6",
+    "simple-git": "^4.1.0",
+    "stickers-formatter": "^1.0.0",
+    "youtubei.js": "9.4.0",
+    "yt-dlp-exec": "^1.0.2"
+  },
+  "optionalDependencies": {
+    "@img/sharp-wasm32": "0.35.6",
+    "canvas": "^3.2.3"
+  },
+  "directories": {
+    "lib": "lib",
+    "plugins": "lib/plugins"
+  },
+  "overrides": {
+    "libsignal": "https://github.com/whiskeysockets/libsignal-node/archive/bcea72df9ec34d9d9140ab30619cf479c7c144c7.tar.gz",
+    "jsonpath-plus": "^10.3.0",
+    "xml2js": "^0.6.2",
+    "qs": "^6.16.0",
+    "minimatch": "^3.1.2",
+    "js-yaml": "^4.1.1",
+    "tar": "^7.5.20",
+    "@mapbox/node-pre-gyp": "^2.0.2",
+    "axios": "$axios",
+    "sharp": "$sharp",
+    "uuid": "^11.1.1",
+    "basic-ftp": "^6.2.1",
+    "file-type": "$file-type",
+    "file_size_url": "1.0.4",
+    "discord-mongoose-economy": {
+      "mongoose": "$mongoose"
+    },
+    "chokidar": "^4.0.3",
+    "link-preview-js": "$link-preview-js",
+    "zod": "^4.6.7",
+    "body-parser": "^1.20.9",
+    "encoding-sniffer": "^1.0.2",
+    "youtubei.js": {
+      "undici": "^6.29.1"
+    }
+  },
+  "allowScripts": {
+    "@whiskeysockets/baileys": true,
+    "protobufjs": true,
+    "sharp": true,
+    "es5-ext": true
+  }
+}

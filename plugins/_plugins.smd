@@ -1,0 +1,283 @@
+/**
+//══════════════════════════════════════════════════════════════════════════════════════════════════════//
+//                                                                                                      //
+//                                ＷＨＡＴＳＡＰＰ ＢＯＴ－ＭＤ ＢＥＴＡ                                   //
+//                                                                                                      // 
+//                                         Ｖ：1．2．8                                                   // 
+//                                                                                                      // 
+//            ███████╗██╗   ██╗██╗  ██╗ █████╗ ██╗██╗         ███╗   ███╗██████╗                        //
+//            ██╔════╝██║   ██║██║  ██║██╔══██╗██║██║         ████╗ ████║██╔══██╗                       //
+//            ███████╗██║   ██║███████║███████║██║██║         ██╔████╔██║██║  ██║                       //
+//            ╚════██║██║   ██║██╔══██║██╔══██║██║██║         ██║╚██╔╝██║██║  ██║                       //
+//            ███████║╚██████╔╝██║  ██║██║  ██║██║███████╗    ██║ ╚═╝ ██║██████╔╝                       //
+//            ╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚══════╝    ╚═╝     ╚═╝╚═════╝                        //
+//                                                                                                      //
+//                                                                                                      //
+//                                                                                                      //
+//══════════════════════════════════════════════════════════════════════════════════════════════════════//
+*
+   * @project_name : Heaven-Md
+   * @author : Heaven-Md
+   * @description : Heaven-Md, a multi-functional WhatsApp bot.
+   * @version 1.2.8
+*
+* 
+   * Heaven-Md.
+   * © 2026 Heaven-Md.
+*/
+
+let Heaven_Md = "Heaven-Md Whatsapp bot md";
+const axios = require("axios");
+const fs = require("fs-extra");
+const {
+  exec
+} = require("child_process");
+const {
+  plugins,
+  isUrl,
+  smd,
+  tlang,
+  Config,
+  smdJson,
+  smdBuffer,
+  thumbPath
+} = require("../lib");
+let s_ser = true;
+smd({
+  cmdname: "restart",
+  info: "To restart bot",
+  type: "tools",
+  fromMe: s_ser,
+  filename: __filename
+}, async ctx => {
+  await ctx.reply("*_Restarting bot..._*");
+  // Exit-and-relaunch works under pm2 and under hosting supervisors
+  // (bot-hosting relaunches exited processes); `pm2 restart all` alone
+  // does nothing on hosts without pm2.
+  setTimeout(() => process.exit(0), 1500);
+});
+smd({
+  cmdname: "update",
+  alias: ["botupdate", "gitpull"],
+  info: "Updates bot code in place: git pull (if a .git repo exists) or zip download (UPDATE_ZIP_URL env, GITHUB=owner/repo, or .update <zip-url>), then npm install if deps changed, then restarts. Never overwrites .env, the WhatsApp session, data/, or node_modules. Owner only.",
+  type: "tools",
+  fromMe: s_ser,
+  filename: __filename,
+  use: "[zip-url]"
+}, async (ctx, text) => {
+  const path = require("path");
+  const {
+    execFile
+  } = require("child_process");
+  const root = path.join(__dirname, "..");
+  const run = (cmd, args) => new Promise(resolve => {
+    execFile(cmd, args, {
+      cwd: root,
+      timeout: 600000,
+      maxBuffer: 8 * 1024 * 1024
+    }, (err, stdout, stderr) => {
+      resolve({
+        err,
+        out: String(stdout || ""),
+        error: String(stderr || "")
+      });
+    });
+  });
+  const readIf = f => {
+    try {
+      return fs.readFileSync(path.join(root, f), "utf8");
+    } catch (err) {
+      return "";
+    }
+  };
+  try {
+    if (!ctx.isCreator && !ctx.fromMe) {
+      return ctx.reply(tlang().owner);
+    }
+    await ctx.reply("*_Checking for updates..._*");
+    const pkgBefore = readIf("package.json") + readIf("package-lock.json");
+    let summary = "";
+    if (fs.existsSync(path.join(root, ".git"))) {
+      const res = await run("git", ["pull", "--ff-only"]);
+      if (res.err) {
+        return ctx.reply("*_git pull failed:*\n```\n" + (res.error || res.out).trim().slice(-800) + "\n```");
+      }
+      if (/already up to date/i.test(res.out)) {
+        return ctx.reply("*_Bot is already up to date._*\n```\n" + res.out.trim().slice(-600) + "\n```");
+      }
+      summary = "git pull:\n" + res.out.trim().slice(-600);
+    } else {
+      // Archive deploys (e.g. bot-hosting uploads) have no .git: update
+      // from a zip instead. Priority: argument > UPDATE_ZIP_URL env >
+      // GITHUB=owner/repo or full zip URL.
+      let zipUrl = (text && text.trim().split(/\s+/)[0]) || process.env.UPDATE_ZIP_URL || "";
+      if (!zipUrl && process.env.GITHUB) {
+        const gh = process.env.GITHUB.trim();
+        zipUrl = /^https?:\/\//.test(gh) ? gh : "https://github.com/" + gh.replace(/\.git$/, "") + "/archive/refs/heads/" + (process.env.BRANCH || Config.BRANCH || "main") + ".zip";
+      }
+      if (!zipUrl) {
+        return ctx.reply("*_No update source configured._*\nSet `UPDATE_ZIP_URL` (direct .zip link) or `GITHUB=owner/repo` in your hosting panel env vars, then run .update again. Or pass one directly: _.update <zip-url>_*");
+      }
+      await ctx.reply("*_Downloading update zip..._*");
+      const tmpDir = path.join(root, "temp", "update-" + Date.now());
+      await fs.ensureDir(tmpDir);
+      const zipPath = path.join(tmpDir, "update.zip");
+      const resp = await axios.get(zipUrl, {
+        responseType: "arraybuffer",
+        timeout: 180000,
+        maxContentLength: 100 * 1024 * 1024
+      });
+      await fs.writeFile(zipPath, Buffer.from(resp.data));
+      const extractDir = path.join(tmpDir, "extracted");
+      await fs.ensureDir(extractDir);
+      let extracted = await run("unzip", ["-o", "-q", zipPath, "-d", extractDir]);
+      if (extracted.err) {
+        extracted = await run("python3", ["-m", "zipfile", "-e", zipPath, extractDir]);
+      }
+      if (extracted.err) {
+        await fs.remove(tmpDir);
+        return ctx.reply("*_Could not extract the update zip (unzip/python3 missing on this host?):*\n```\n" + (extracted.error || extracted.out).trim().slice(-500) + "\n```");
+      }
+      let srcDir = extractDir;
+      for (const entry of await fs.readdir(extractDir)) {
+        const cand = path.join(extractDir, entry);
+        if ((await fs.stat(cand)).isDirectory() && fs.existsSync(path.join(cand, "package.json"))) {
+          srcDir = cand;
+          break;
+        }
+      }
+      if (!fs.existsSync(path.join(srcDir, "package.json"))) {
+        await fs.remove(tmpDir);
+        return ctx.reply("*_Downloaded zip does not look like Heaven-Md (no package.json)._*\nAborting — nothing was changed.");
+      }
+      const protectedTop = new Set(["node_modules", "data", "temp", ".git", ".serena"]);
+      await fs.copy(srcDir, root, {
+        filter: src => {
+          const rel = path.relative(srcDir, src);
+          if (!rel) {
+            return true;
+          }
+          const parts = rel.split(path.sep);
+          if (protectedTop.has(parts[0]) || parts[0] === ".env") {
+            return false;
+          }
+          if (parts[0] === "lib" && parts[1] === "Heaven_Baileys") {
+            return false;
+          }
+          return true;
+        }
+      });
+      await fs.remove(tmpDir);
+      summary = "Updated files from zip:\n" + zipUrl;
+    }
+    if (readIf("package.json") + readIf("package-lock.json") !== pkgBefore) {
+      await ctx.reply("*_Dependencies changed — running npm install (may take a while)..._*");
+      const inst = await run("npm", ["install", "--no-audit", "--no-fund"]);
+      if (inst.err) {
+        return ctx.reply("*_npm install failed:*\n```\n" + (inst.error || inst.out).trim().slice(-1000) + "\n```\n_Run npm install manually in the panel console, then restart._");
+      }
+      summary += "\n\nnpm install: done";
+    }
+    const noRestart = /^(1|true|yes)$/i.test(process.env.UPDATE_NO_RESTART || "");
+    await ctx.reply("*_✅ Update complete._*\n```\n" + summary.slice(-1200) + "\n```\n" + (noRestart ? "_Restart the bot from your panel to apply._" : "_Restarting bot now..._"));
+    if (!noRestart) {
+      setTimeout(() => process.exit(0), 2500);
+    }
+  } catch (err) {
+    try {
+      await ctx.error(err + "\n\ncommand: update", err);
+    } catch (e2) {}
+  }
+});
+smd({
+  cmdname: "listplugin",
+  type: "owner",
+  info: "Shows list of all external modules",
+  filename: __filename,
+  use: "<name>"
+}, async ctx => {
+  try {
+    const listUrl = process.env.PLUGIN_LIST_URL;
+    if (!listUrl) {
+      return ctx.reply("*_No remote plugin list is configured. Set PLUGIN_LIST_URL to use this command._*");
+    }
+    let remotePlugins = await smdJson(listUrl);
+    if (remotePlugins && remotePlugins.result && remotePlugins.result[0]) {
+      let caption = "";
+      for (let i = 0; i < remotePlugins.result.length; i++) {
+        caption += remotePlugins.result[i].name + ": _" + remotePlugins.result[i].url + "_\n\n";
+      }
+      let pluginsImage = await smdBuffer(thumbPath);
+      var contextInfo = {
+        ...(await ctx.bot.contextInfo("ʜᴇᴀᴠᴇɴ-ᴍᴅ", "Pʟᴜɢɪɴꜱ", pluginsImage ? pluginsImage : global.log0, 1, global.gurl || "", "1"))
+      };
+      await ctx.reply(caption, {
+        contextInfo: contextInfo
+      });
+    }
+    if (remotePlugins && remotePlugins.external && remotePlugins.external[0]) {
+      let caption = "";
+      let externalImage = await smdBuffer(thumbPath);
+      var contextInfo = {
+        ...(await ctx.bot.contextInfo("ʜᴇᴀᴠᴇɴ-ᴍᴅ", "ᴇxᴛᴇʀɴᴀʟ ᴍᴏᴅᴜʟᴇ", externalImage ? externalImage : global.log0, 1, global.gurl || "", "1"))
+      };
+      for (let i = 0; i < remotePlugins.external.length; i++) {
+        caption += remotePlugins.external[i].name + ": _" + remotePlugins.external[i].url + "_\n\n";
+      }
+      await ctx.reply(caption, {
+        contextInfo: contextInfo
+      });
+    }
+  } catch (err) {
+    ctx.error(err + " \n\ncmdName listplugin", err);
+  }
+});
+smd({
+  cmdname: "plugins",
+  alias: ["plugin"],
+  type: "owner",
+  info: "Shows list of all externally installed modules",
+  fromMe: s_ser,
+  filename: __filename,
+  use: "<name>"
+}, async (ctx, text) => {
+  try {
+    let installed = await plugins(ctx, "plugins", text);
+    return await ctx.send(!installed ? "*_There's no plugin install in " + Config.botname + "_*" : !text ? "*All Installed Modules are:-*\n\n" + installed : installed);
+  } catch (err) {
+    ctx.error(err + " \n\ncmdName plugins\n");
+  }
+});
+smd({
+  pattern: "remove",
+  alias: ["uninstall"],
+  type: "owner",
+  info: "removes external modules.",
+  fromMe: s_ser,
+  filename: __filename,
+  use: "<plugin name>"
+}, async (ctx, text) => {
+  if (!text) {
+    return await ctx.reply("*_Uhh Please, Provide Me Plugin Name_*");
+  }
+  if (text === "alls") {
+    return await ctx.reply(await plugins("remove", "all", __dirname));
+  }
+  try {
+    await ctx.send(await plugins(ctx, "remove", text, __dirname), {}, "", ctx);
+  } catch {}
+});
+smd({
+  cmdname: "install",
+  type: "owner",
+  info: "Installs external modules..",
+  fromMe: s_ser,
+  filename: __filename,
+  use: "<gist url>"
+}, async (ctx, text) => {
+  let quotedText = text ? text : ctx.quoted ? ctx.quoted.text : "";
+  if (!quotedText.toLowerCase().includes("https")) {
+    return await ctx.send("*_Uhh Please, Provide Me Plugin Url_*");
+  }
+  await ctx.reply(await plugins(ctx, "install", quotedText, __dirname));
+});
