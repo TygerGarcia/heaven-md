@@ -1270,7 +1270,46 @@ const resolveYtDlp = () => {
   _ytDlpBin = null;
   return null;
 };
-const ytdlpAvailable = () => Boolean(npmYtDlp()) || Boolean(resolveYtDlp());
+// Last-resort yt-dlp: download the standalone binary ourselves (streamed
+// to disk, cached in temp/ytbin/). This covers hosts that run npm install
+// with scripts disabled (so yt-dlp-exec's postinstall never downloads its
+// binary) and have no system yt-dlp — e.g. npm-only containers.
+let _bundledDlPromise = null;
+const ensureYtDlpBinary = () => {
+  if (_bundledDlPromise) return _bundledDlPromise;
+  _bundledDlPromise = (async () => {
+    const fs2 = require("fs");
+    const path2 = require("path");
+    const { execFileSync } = require("child_process");
+    const dir = path2.join(__dirname, "../temp/ytbin");
+    const dest = path2.join(dir, "yt-dlp");
+    const works = candidate => {
+      try { fs2.chmodSync(candidate, 0o755); } catch (err) {}
+      try {
+        execFileSync(candidate, ["--version"], { stdio: "ignore", timeout: 8000 });
+        return true;
+      } catch (err) {
+        return false;
+      }
+    };
+    if (fs2.existsSync(dest) && works(dest)) return dest;
+    const asset = process.arch === "arm64" ? "yt-dlp_linux_aarch64" : "yt-dlp_linux";
+    const url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/" + asset;
+    await fs2.promises.mkdir(dir, { recursive: true });
+    const writer = fs2.createWriteStream(dest + ".tmp");
+    const resp = await axios.get(url, { responseType: "stream", timeout: 300000, maxRedirects: 5 });
+    await new Promise((resolve, reject) => {
+      resp.data.on("error", reject);
+      writer.on("error", reject);
+      writer.on("finish", resolve);
+      resp.data.pipe(writer);
+    });
+    await fs2.promises.rename(dest + ".tmp", dest);
+    return works(dest) ? dest : null;
+  })().catch(() => null);
+  return _bundledDlPromise;
+};
+const ytdlpAvailable = () => true; // npm pkg, system binary, or lazy download below
 
 let _ffmpegChecked = false;
 let _ffmpegAvailable = false;
@@ -1331,9 +1370,12 @@ const ytdlpAudio = async (video, hint = {}) => {
   }
 
   // 2) yt-dlp binary on PATH / bundled in ./bin / pip --user.
-  const bin = resolveYtDlp();
+  let bin = resolveYtDlp();
   if (!bin) {
-    throw new Error("yt-dlp not installed" + (problems.length ? " [" + problems.join(" | ") + "]" : ""));
+    bin = await ensureYtDlpBinary();
+  }
+  if (!bin) {
+    throw new Error("yt-dlp not installed/downloadable" + (problems.length ? " [" + problems.join(" | ") + "]" : ""));
   }
   const { execFile } = require("child_process");
   const args = useMp3
@@ -1483,6 +1525,11 @@ const youtubeAudioDownload = async (ctx, rawText, command, options = {}) => {
     const media = await acquireAudio(video, video);
     await sendMusic(ctx, media);
   } catch (err) {
+    if (ctx.isCreator) {
+      try {
+        await ctx.reply("*_Debug (" + command + "):_* " + String(err && err.message || err).slice(-600));
+      } catch (e2) {}
+    }
     return ctx.error(err + "\n\ncommand: " + command, err, options.error || "*_Couldn't get that song_*");
   }
 };
