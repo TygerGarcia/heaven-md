@@ -57,3 +57,8 @@ Thumbs.db
 *.rej
 .serena/
 
+HEARTBEAT.md
+cron/
+sessions/
+skills/
+state/
